@@ -5,6 +5,7 @@ pinecone
 python-dotenv
 langchain
 langchain-community
+langchain-groq
 langchain-core
 langchain-text-splitters
 langgraph

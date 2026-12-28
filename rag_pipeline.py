@@ -93,7 +93,7 @@ class RAGPipeline:
             groq_api_key = os.getenv("GROQ_API_KEY"),
             model=os.getenv(
                 "GROQ_MODEL",
-                "llama-3.3-70b-versatile"
+                "openai/gpt-oss-120b"
             ),
             temperature=0
         )
@@ -155,23 +155,18 @@ class RAGPipeline:
         """
 
         cursor = self.conn.cursor()
-
         try:
-
-            cursor.execute(
-                query,
-                (question,)
-            )
-
+            cursor.execute(query, (question,))
             results = cursor.fetchall()
-
             return results
 
+        except Exception as e:
+            self.conn.rollback()
+            print("FIRST SQL ERROR:", repr(e), flush=True)
+            raise
+
         finally:
-
             cursor.close()
-
-
     # =================================================
     # 5. COMBINE SEARCH RESULTS
     # =================================================
