@@ -1,20 +1,16 @@
-name: CI-CD
+name: Deploy to ECS
 
 on:
   push:
-    branches:
-      - main
-
-permissions:
-  id-token: write
-  contents: read
+    branches: [main]
+  workflow_dispatch:
 
 env:
   AWS_REGION: ap-south-1
-  ECR_REPO: policy3
-  CONTAINER_NAME: Main
-  CLUSTER_NAME: cluster3
-  SERVICE_NAME: policy3_latest-service-80u1jqbb
+  ECR_REPOSITORY: policy3        # CHECK: your ECR repository name
+  ECS_CLUSTER: cluster3           # CHANGE
+  ECS_SERVICE: policy3_latest-service-80u1jqbb           # CHANGE
+  CONTAINER_NAME: Main  #CHANGE: name inside the task definition
 
 jobs:
   build:
@@ -23,22 +19,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.11'
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+      - name: Check that the Docker image builds
+        run: docker build -t test-image .
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+
+      - name: Show OIDC subject   # remove after the login works
+        run: |
+          TOKEN=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+' | awk '{while(length($0)%4)$0=$0"=";print}' | base64 -d | jq '{sub, aud}'
 
       - name: Log in to AWS
         uses: aws-actions/configure-aws-credentials@v5
@@ -52,24 +50,31 @@ jobs:
 
       - name: Build and push image
         id: image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
-          IMAGE=${{ steps.ecr.outputs.registry }}/$ECR_REPO:${{ github.sha }}
-          docker build -t $IMAGE .
-          docker push $IMAGE
-          echo "uri=$IMAGE" >> $GITHUB_OUTPUT
+          IMAGE="$REGISTRY/$ECR_REPOSITORY:$GITHUB_SHA"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Download current task definition
+        run: |
+          aws ecs describe-task-definition --task-definition "$TASK_FAMILY" \
+            --query taskDefinition > task-definition.json
 
       - name: Put new image in task definition
-        id: task
+        id: taskdef
         uses: aws-actions/amazon-ecs-render-task-definition@v1
         with:
           task-definition: task-definition.json
           container-name: ${{ env.CONTAINER_NAME }}
-          image: ${{ steps.image.outputs.uri }}
+          image: ${{ steps.image.outputs.image }}
 
       - name: Deploy to ECS
         uses: aws-actions/amazon-ecs-deploy-task-definition@v2
         with:
-          task-definition: ${{ steps.task.outputs.task-definition }}
-          cluster: ${{ env.CLUSTER_NAME }}
-          service: ${{ env.SERVICE_NAME }}
+          task-definition: ${{ steps.taskdef.outputs.task-definition }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          service: ${{ env.ECS_SERVICE }}
           wait-for-service-stability: true
