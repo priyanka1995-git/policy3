@@ -7,11 +7,11 @@ on:
 
 env:
   AWS_REGION: ap-south-1
-  ECR_REPOSITORY: policy3        # CHECK: your ECR repository name
-  ECS_CLUSTER: cluster3           # CHANGE
-  ECS_SERVICE: policy3_latest-service-80u1jqbb           # CHANGE
-  CONTAINER_NAME: Main  #CHANGE: name inside the task definition
-
+  ECR_REPOSITORY: policy3        
+  ECS_CLUSTER: cluster3          
+  ECS_SERVICE: policy3_latest-service-80u1jqbb        
+  CONTAINER_NAME: Main  
+  TASK_FAMILY: policy3_latest
 jobs:
   build:
     runs-on: ubuntu-latest
